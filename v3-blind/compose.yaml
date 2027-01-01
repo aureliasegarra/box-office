@@ -1,0 +1,89 @@
+name: billetterie
+
+x-app: &app
+  image: billetterie-api
+  build:
+    context: .
+    target: runtime
+  environment: &app-env
+    POSTGRES_HOST: db
+    POSTGRES_DB: ${POSTGRES_DB:-billetterie}
+    POSTGRES_USER: ${POSTGRES_USER:-billetterie}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-billetterie}
+    FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-}
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  # Le port de la base n'est pas publié sur la machine hôte.
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-billetterie}
+      POSTGRES_USER: ${POSTGRES_USER:-billetterie}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-billetterie}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      # Par TCP : pendant son initialisation, l'image n'écoute que sur la socket locale.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  # Tâche unique : schéma puis données de départ, avant le démarrage de l'API.
+  migrate:
+    <<: *app
+    command: ["sh", "-c", "alembic upgrade head && python -m app.seed"]
+    healthcheck:
+      disable: true
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *app
+    ports:
+      - "8002:8002"
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  # Base jetable, en mémoire : les tests ne touchent jamais à la base de l'application.
+  db-test:
+    profiles: [test]
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: billetterie_test
+      POSTGRES_USER: test
+      POSTGRES_PASSWORD: test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U test -d billetterie_test"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+  tests:
+    profiles: [test]
+    image: billetterie-tests
+    build:
+      context: .
+      target: test
+    environment:
+      POSTGRES_HOST: db-test
+      POSTGRES_DB: billetterie_test
+      POSTGRES_USER: test
+      POSTGRES_PASSWORD: test
+    depends_on:
+      db-test:
+        condition: service_healthy
+
+volumes:
+  db-data:
