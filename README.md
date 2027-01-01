@@ -15,12 +15,23 @@ The AI was never told about the load test.
 
 ## Results
 
-1,000 fans, one click each, at the same time.
+**`v1-simple`**: 1,000 fans, one click each, 100 seats.
 
-| Version | Seats | Sold | Oversold | Errors | p95 |
+| Sold | Oversold | Errors | p95 |
+|---|---|---|---|
+| 100 | 0 | 0 | 210 to 222 ms (3 runs) |
+
+**`v3-blind`**: each fan logs in, picks a category, books one seat and pays. All at the same time.
+
+| Fans | Runs | Oversold | Errors | Full journey, median | Full journey, p95 |
 |---|---|---|---|---|---|
-| `v1-simple` | 100 | 100 | 0 | 0 | 210 to 222 ms (3 runs) |
-| `v3-blind` | 10,000 | coming soon | | | |
+| 1,000 | 4 | 0 | 0 | 6.5 to 7.1 s | 7.8 to 8.3 s |
+| 1,500 | 1 | 0 | 0 | 9.7 s | 11.3 s |
+| 2,000 | 3 | 0 | 15 to 22 | 12.8 to 13.4 s | 15.0 to 15.8 s |
+
+- The first errors appear between 1,500 and 2,000 fans. In the run where the logs were checked, all 16 were `503`: no database connection free after 10 seconds.
+- Login is the longest step. With 1,000 fans already logged in, buying takes 2.2 s (median, 1 run).
+- Some fans get "sold out" on purpose: one third of them want the 100 best seats.
 
 Measured on one Mac, with k6 on the same machine. These are not production numbers.
 
