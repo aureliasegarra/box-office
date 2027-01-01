@@ -31,7 +31,7 @@ You need [Docker](https://docs.docker.com/get-docker/) and [k6](https://grafana.
 ```bash
 cd v3-blind
 docker compose up --build -d
-k6 run ../k6/v3.js
+k6 run ../k6/ticketing-v3.js
 ```
 
 Reset the data between two runs with `docker compose down -v`. Only test a system you own.
